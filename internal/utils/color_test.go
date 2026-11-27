@@ -14,11 +14,11 @@ func TestShouldConvertColorToGrayscale(t *testing.T) {
 		{0, 0, 0, 255}:       0.0,
 		{255, 255, 255, 0}:   1.0,
 		{255, 255, 255, 255}: 1.0,
-		{50, 100, 200, 0}:    0.376470588,
-		{50, 100, 200, 255}:  0.376470588,
+		{50, 100, 200, 0}:    0.378235294117647,
+		{50, 100, 200, 255}:  0.378235294117647,
 	}
 
-	const delta float64 = 1e-2
+	const delta float64 = 1e-7
 
 	for c, expected := range cases {
 		actual := ColorToGrayscale(c.R, c.G, c.B)
@@ -38,7 +38,7 @@ func TestShouldGetColorDifference(t *testing.T) {
 		{color.RGBA{255, 100, 10, 0xff}, color.RGBA{20, 200, 255, 0xff}, 0.758169935},
 	}
 
-	const delta float64 = 1e-2
+	const delta float64 = 1e-7
 
 	for _, c := range cases {
 		actual := GetColorDifference(c.a.R, c.a.G, c.a.B, c.b.R, c.b.G, c.b.B)

@@ -93,7 +93,7 @@ func processKernel(current, previous []uint8, offset, count, ordinal int, bThres
 		cG = current[index+1]
 		cB = current[index+2]
 
-		result.BrightnessSum += utils.GetColorBrightness(cR, cG, cB)
+		result.BrightnessSum += utils.GetColorBrightnessApprox2(cR, cG, cB)
 
 		if ordinal == 1 {
 			continue
