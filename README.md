@@ -1,69 +1,90 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Krzysztofz01/video-lightning-detector/development/resources/project-image-video-lightning-detector.png" width="400">
+  <img src="https://raw.githubusercontent.com/Krzysztofz01/video-lightning-detector/development/resources/project-image-video-lightning-detector.png" width="400" alt="video-lightning-detector logo">
 </p>
 
 # video-lightning-detector (vld)
+
 [![Go Reference](https://pkg.go.dev/badge/github.com/Krzysztofz01/video-lightning-detector.svg)](https://pkg.go.dev/github.com/Krzysztofz01/video-lightning-detector)
-[![Go Report Card](https://goreportcard.com/badge/github.com/Krzysztofz01/video-lightning-detector)](https://goreportcard.com/report/github.com/Krzysztofz01/video-lightning-detector)
 ![GitHub](https://img.shields.io/github/license/Krzysztofz01/video-lightning-detector)
 ![GitHub release (latest by date including pre-releases)](https://img.shields.io/github/v/release/Krzysztofz01/video-lightning-detector?include_prereleases)
 ![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/Krzysztofz01/video-lightning-detector)
 [![Website](https://img.shields.io/website?url=https%3A%2F%2Fvideo-lightning-detector.krzysztofzon.pl%2F)](https://video-lightning-detector.krzysztofzon.pl/)
 
-**Work on the project is still in progress. Work is ongoing to further improve the quality of the classifications made and the processing time.** 
+A command-line tool for detecting and exporting video/live-stream footage frames that capture lightning strikes.
 
-The project aims to automate the process of analyzing video footage to detect frames that capture lightning strikes. The workflow of the program consists of several stages such as analysis, detection and export. The user of the tool indicates the selected video recording and the operating parameters of the individual stages, including options that determine whether the thresholds that define a detection are to be determined automatically or to be set manually. During the analysis, frames are analyzed in terms of:
+> [!NOTE]
+> The project is under active development. Ongoing work focuses on improving classification quality and reducing processing time.
+
+## Table of contents
+
+- [Overview](#overview)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Examples](#examples)
+- [Project website](#project-website)
+- [Citation](#citation)
+
+## Overview
+
+The project automates the analysis of video footage in order to detect frames that capture lightning strikes. The workflow consists of three stages: analysis, detection and export. The user selects a video recording and configures the parameters of each stage, including whether the detection thresholds are determined automatically or set manually.
+
+During the analysis stage, frames are evaluated in terms of:
 
 - perceived brightness
-- channel based differences between neighboring frames
-- segmentation based differences between neighboring frames.
+- channel-based differences between neighbouring frames
+- segmentation-based differences between neighbouring frames
 
-The detection stage performs a binary classification based on the calculated weights and indicates whether a given frame of footage captures a lightning strike. The program allows to export positively classified frames to image files. There is also a possibility to export various statistics in CSV and JSON format for further research. The tool is dedicated to:
+The detection stage performs a binary classification based on the calculated weights and determines whether a given frame captures a lightning strike. Positively classified frames can be exported as image files, and various statistics can be exported in to JSON reports for further research.
+
+The tool is intended for:
 
 - photographers
 - storm chasers
 - data engineers and software developers
+- meteorologists
 
-to automate their photography work, automatic data labeling and more.
+who want to automate their photography work, label data automatically, and more.
 
-**Detailed functioning of the program and the algorithms used are described in my thesis, which will be published in the future.**
+A detailed description of how the program works and of the algorithms it uses will be included in my thesis, which will be published in the future.
 
-# Requirements and installation
-Required software to build **vld**:
-- **[git](https://git-scm.com/)** - Used to download the source code from the repository.
-- **[task](https://taskfile.dev/)** - Used as the main build tool.
-- **[go (version: 1.24+)](https://go.dev/)** - Used to compile the source code locally.
-- **[docker](https://www.docker.com/)** or **[podman](https://podman.io/)** - (Optional) Used to build the tool image.
+## Requirements
 
-Required software to use **vld**:
-- **[ffmpeg](https://ffmpeg.org/)** - Used as the main video decoding and frame extraction tool.
+To build **vld**:
 
-Local installation (Linux and Windows):
+- [git](https://git-scm.com/) – to download the source code
+- [task](https://taskfile.dev/) – the main build tool
+- [Go](https://go.dev/) 1.24+ – to compile the source code locally
+- [Docker](https://www.docker.com/) or [Podman](https://podman.io/) – *(optional)* to build the container image
+
+To run **vld**:
+
+- [FFmpeg](https://ffmpeg.org/) – the main video decoding and frame extraction tool
+
+## Installation
+
+### Build from source (Linux and Windows)
+
 ```sh
 git clone https://github.com/Krzysztofz01/video-lightning-detector
-
 cd video-lightning-detector
-
 task build
-
 ./bin/vld version
 ```
 
-Image installation (Linux and Windows):
+### Build a container image (Linux and Windows)
+
 ```sh
 git clone https://github.com/Krzysztofz01/video-lightning-detector
-
 cd video-lightning-detector
-
 task build:image
-
 docker run --rm vld:latest vld version
 ```
 
-# Commands and flags
-All available flags/commands and flags for the video command:
+## Usage
+
 ```
--> vld --help
+$ vld --help
 
 A video analysis tool that allows to detect and export frames that have captured lightning strikes.
 
@@ -82,8 +103,10 @@ Flags:
   -l, --log-level loglevel   The verbosity of the log messages printed to the standard output. (default info)
 ```
 
-```sh
--> vld video --help
+### `video` command
+
+```
+$ vld video --help
 
 Perform the analysis, detection and export stage on single video.
 
@@ -96,7 +119,7 @@ Flags:
   -b, --brightness-threshold float                             The threshold used to determine the brightness of the frame. See the documentation for more information on detection threshold values.
   -c, --color-difference-threshold float                       The threshold used to determine the difference between two neighbouring frames on the color basis. See the documentation for more information on detection threshold values.
       --confusion-matrix-actual-detections-expression string   Expression indicating the range of frames that should be used as actual classification. Example: 4,5,8-10,12,14
-  -n, --denoise denoisealgorithm                               The use of de-noising in the form of low-pass filters. Impact on the quality of weighting determination. Values: [ none, stackblur8, stackblur16, stackblur32 ] (default none)
+  -n, --denoise denoisealgorithm                               The use of de-noising in the form of low-pass filters. Impact on the quality of weighting determination. Values: [ stackblur16, stackblur32, none, stackblur8 ] (default none)
       --detection-bounds-expression string                     An expression indicating consecutively the coordinates of the upper left point, width and height of the cutout (bounding box) of the recording to be processed.  Example: 0:0:100:200
       --export-frames-prefix string                            Name prefix for exported image files. (default "frame")
   -r, --export-report                                          Export a full report in JSON format.
@@ -105,7 +128,7 @@ Flags:
   -i, --input-video-path string                                Input video to perform the lightning detection.
   -m, --moving-mean-resolution int32                           Resolution of the moving mean used when determining the statistics of the analysed frames. Has a direct impact on the accuracy of detection. (default 50)
   -o, --output-directory-path string                           Output directory path for export artifacts such as frames and reports in selected formats. By default, the input video name is used to derive the output directory name.
-      --scaling-algorithm scalealgorithm                       Sampling interpolation algorithm to be used when scaling the video during analysis. Values: [ default, bilinear, bicubic, nearest, lanczos, area ] (default default)
+      --scaling-algorithm scalealgorithm                       Sampling interpolation algorithm to be used when scaling the video during analysis. Values: [ lanczos, area, default, bilinear, bicubic, nearest ] (default default)
   -s, --scaling-factor float                                   Scaling factor for the frame size of the recording. Has a direct impact on the performance, quality and processing time of recordings. (default 0.5)
   -f, --skip-frames-export                                     Skipping the step in which positively classified frames are exported to image files.
       --strict-explicit-threshold                              Omit strict validation of detection threshold ranges. (default true)
@@ -114,56 +137,72 @@ Global Flags:
   -l, --log-level loglevel   The verbosity of the log messages printed to the standard output. (default info)
 ```
 
-# Example usage
-Check if vld and other required binaries are configured correctly.
+## Examples
+
+Check whether vld and the other required binaries are configured correctly:
+
 ```sh
 vld check
 ```
 
-Running the detector with default values and auto-threshold calculation. The tool will create a `video_vld` directory for the results. This is the most automated approach.
+Run the detector with default values and automatic threshold calculation. This is the most automated approach; results are saved to a `video_vld` directory (name derived from the input file):
+
 ```sh
 vld video -i ~/path/to/video.mp4 -a
 ```
 
-The detection takes ages to complete? Running the detector with frame scaling to improve performance.
+Scale down the frames to speed up processing when detection takes too long:
+
 ```sh
 vld video -i ~/path/to/video.mp4 -a -s 0.1
 ```
 
-Use caching to perform the analysis once and experiment further with the detection and export stages.
+Cache the analysis results so the analysis runs only once, and you can experiment further with the detection and export stages:
+
 ```sh
 vld video -i ~/path/to/video.mp4 -a -p
 ```
 
-The recording noise or movement on the video is causing false positives? Lets additionally apply noise reduction.
+Apply noise reduction when recording noise or movement in the footage causes false positives:
+
 ```sh
 vld video -i ~/path/to/video.mp4 -a -n
 ```
 
-Running the detector without exporting the frames but with JSON report exporting.
+Skip frame export and export a JSON report instead:
+
 ```sh
 vld video -i ~/path/to/video.mp4 -a -f -r
 ```
 
-Running the detector with explicit threshold values.
+Use explicit threshold values:
+
 ```sh
 vld video -i ~/path/to/video.mp4 -t 0.002 -c 0.052 -b 0.035
 ```
 
-Running the detector with auto-threshold but explicit forced brightness threshold.
+Use automatic thresholds with an explicitly forced brightness threshold:
+
 ```sh
 vld video -i ~/path/to/video.mp4 -a -b 0.035
 ```
 
-Running the detector with custom moving mean resolution.
+Use a custom moving mean resolution:
+
 ```sh
 vld video -i ~/path/to/video.mp4 -a -m 60
 ```
 
-# Citation
-Are you using this tool for research, experiments, or other scientific purposes? I encourage you to add information about the tool to the bibliography.
+## Project website
 
-BibTeX
+More information about the work carried out on the project, as well as its commercial and scientific usage, is available on the project website: [video-lightning-detector.krzysztofzon.pl](https://video-lightning-detector.krzysztofzon.pl/).
+
+## Citation
+
+If you use this tool for research, experiments or other scientific purposes, please consider citing it.
+
+BibTeX:
+
 ```tex
 @software{video-lightning-detector,
   author       = {Krzysztof Zoń},
@@ -173,7 +212,8 @@ BibTeX
 }
 ```
 
-RIS
+RIS:
+
 ```text
 TY  - COMP
 AU  - Zoń, Krzysztof
@@ -183,7 +223,8 @@ UR  - https://github.com/Krzysztofz01/video-lightning-detector
 ER  -
 ```
 
-Plain Text
+Plain text:
+
 ```text
 Krzysztof Zoń. Video Lightning Detector. 2023
 Available at: https://github.com/Krzysztofz01/video-lightning-detector

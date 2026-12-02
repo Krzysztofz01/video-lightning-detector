@@ -81,6 +81,12 @@ func exportJsonReport(outputDirectoryPath string, options options.DetectorOption
 			FrameScalingFactor:                          options.FrameScalingFactor,
 			ScaleAlgorithm:                              options.ScaleAlgorithm.String(),
 		},
+		Performance: jsonPerformanceReport{
+			AnalyzerStageMillis:      args.PerformanceMeasurements.AnalyzerStageMillis,
+			AnalyzerPrecomputed:      args.PerformanceMeasurements.AnalyzerPrecomputed,
+			AutoThresholdStageMillis: args.PerformanceMeasurements.AutoThresholdStageMillis,
+			DetectorStageMillis:      args.PerformanceMeasurements.DetectorStageMillis,
+		},
 		Frames: frames,
 		DescriptiveStatistics: jsonDescriptiveStatisticsReport{
 			BrightnessMean:                             args.Statistics.BrightnessMean,
@@ -123,6 +129,7 @@ func exportJsonReport(outputDirectoryPath string, options options.DetectorOption
 
 type jsonReport struct {
 	Options               jsonOptionsReport               `json:"options"`
+	Performance           jsonPerformanceReport           `json:"performance"`
 	Frames                []jsonFrameReport               `json:"frames"`
 	DescriptiveStatistics jsonDescriptiveStatisticsReport `json:"descriptive-statistics"`
 	ConfusionMatrix       *jsonConfusionMatrixReport      `json:"confusion-matrix"`
@@ -185,4 +192,11 @@ type jsonConfusionMatrixReport struct {
 	Fnr float64 `json:"fnr"`
 	Mcc float64 `json:"mcc"`
 	Fs  float64 `json:"fs"`
+}
+
+type jsonPerformanceReport struct {
+	AnalyzerStageMillis      int64 `json:"analyzer-stage-millis"`
+	AnalyzerPrecomputed      bool  `json:"analyzer-precomputed"`
+	AutoThresholdStageMillis int64 `json:"auto-threshold-stage-millis"`
+	DetectorStageMillis      int64 `json:"detector-stage-millis"`
 }
