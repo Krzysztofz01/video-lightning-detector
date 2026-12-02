@@ -68,22 +68,6 @@ func init() {
 		DetectorOptions.SkipFramesExport,
 		"Skipping the step in which positively classified frames are exported to image files.")
 
-	videoCmd.PersistentFlags().BoolVarP(
-		&DetectorOptions.ExportCsvReport,
-		"export-csv-report", "e",
-		DetectorOptions.ExportCsvReport,
-		"Export of reports in CSV format.")
-
-	_ = videoCmd.PersistentFlags().MarkDeprecated("export-csv-report", "The CSV export is deprecated and will be removed in the future")
-
-	videoCmd.PersistentFlags().BoolVarP(
-		&DetectorOptions.ExportJsonReport,
-		"export-json-report", "j",
-		DetectorOptions.ExportJsonReport,
-		"Export of reports in JSON format.")
-
-	_ = videoCmd.PersistentFlags().MarkDeprecated("export-json-report", "This flag is deprecated and will be removed in the future, use the -r flag instead")
-
 	videoCmd.PersistentFlags().Float64VarP(
 		&DetectorOptions.FrameScalingFactor,
 		"scaling-factor", "s",
@@ -95,14 +79,6 @@ func init() {
 		&DetectorOptions.Denoise,
 		"denoise", "n",
 		fmt.Sprintf("The use of de-noising in the form of low-pass filters. Impact on the quality of weighting determination. Values: [ %s ]", denoiseValues))
-
-	videoCmd.PersistentFlags().BoolVar(
-		&DetectorOptions.ExportConfusionMatrix,
-		"export-confusion-matrix",
-		DetectorOptions.ExportConfusionMatrix,
-		"Value indicating if the frames detection classification confusion matrix should be rendered.")
-
-	_ = videoCmd.PersistentFlags().MarkDeprecated("export-confusion-matrix", "This flag is deprecated and will be removed in the future. The confusion matrix results are exported by default.")
 
 	videoCmd.PersistentFlags().BoolVarP(
 		&DetectorOptions.ExportReport,
