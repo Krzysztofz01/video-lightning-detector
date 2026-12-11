@@ -14,7 +14,7 @@ import (
 	"github.com/Krzysztofz01/video-lightning-detector/internal/statistics"
 )
 
-// Detector instance that is able to perform a search after ligntning strikes on a video file.
+// Detector instance that is able to perform a search after lightning strikes on a video file.
 type Detector interface {
 	Run(inputVideoPath, outputDirectoryPath string, ctx context.Context) error
 }
@@ -22,6 +22,11 @@ type Detector interface {
 type detector struct {
 	options options.DetectorOptions
 	printer printer.Printer
+}
+
+type DetectorResult struct {
+	Detections           []int
+	ProcessingTimeMillis int64
 }
 
 // Create a new video lightning detector instance with the specified options.
@@ -44,7 +49,8 @@ func CreateDetector(printer printer.Printer, options options.DetectorOptions) (D
 
 // Perform a lightning detection on the provided video specified by the file path and store the results at the specified directory path.
 func (detector *detector) Run(inputVideoPath, outputDirectoryPath string, ctx context.Context) error {
-	runTime := time.Now()
+	performanceMeasurements := export.PerformanceMeasurements{}
+	processingTime := time.Now()
 	detector.printer.Info("Starting the lightning hunt.")
 
 	analyzer, err := analyzer.NewAnalyzer(inputVideoPath, outputDirectoryPath, detector.options, detector.printer)
@@ -52,40 +58,52 @@ func (detector *detector) Run(inputVideoPath, outputDirectoryPath string, ctx co
 		return fmt.Errorf("detector: failed to create the analyzer instance: %w", err)
 	}
 
-	frames, err := analyzer.GetFrames(ctx)
+	analyzerResult, err := analyzer.GetFrames(ctx)
 	if err != nil {
 		return fmt.Errorf("detector: failed to access the frames via analysis stage: %w", err)
 	}
 
-	descriptiveStatistics := statistics.CreateDescriptiveStatistics(frames, int(detector.options.MovingMeanResolution))
+	if analyzerResult.Precomputed {
+		performanceMeasurements.AnalyzerPrecomputed = true
+		performanceMeasurements.AnalyzerStageMillis = analyzerResult.PreanalyzedProcessingTimeMillis
+	} else {
+		performanceMeasurements.AnalyzerPrecomputed = false
+		performanceMeasurements.AnalyzerStageMillis = analyzerResult.ProcessingTimeMillis
+	}
+
+	descriptiveStatistics := statistics.CreateDescriptiveStatistics(analyzerResult.Frames, int(detector.options.MovingMeanResolution))
 
 	if detector.options.AutoThresholds {
-		threshold := NewAutoThreshold(frames, descriptiveStatistics, detector.printer)
+		threshold := NewAutoThreshold(analyzerResult.Frames, descriptiveStatistics, detector.printer)
 
-		if options, err := threshold.ApplyToOptions(detector.options, AboveMeanOfDeviations); err != nil {
+		if autoThresholdResult, err := threshold.ApplyToOptions(detector.options, AboveMeanOfDeviations); err != nil {
 			return fmt.Errorf("detector: failed to perform the auto-threshold calculation: %w", err)
 		} else {
-			detector.options = options
+			detector.options = autoThresholdResult.Options
+			performanceMeasurements.AutoThresholdStageMillis = autoThresholdResult.ProcessingTimeMillis
 		}
 	}
 
-	detections, err := detector.PerformVideoDetection(frames, descriptiveStatistics)
+	detectorResult, err := detector.PerformVideoDetection(analyzerResult.Frames, descriptiveStatistics)
 	if err != nil {
 		return fmt.Errorf("detector: video detection stage failed: %w", err)
 	}
 
+	performanceMeasurements.DetectorStageMillis = detectorResult.ProcessingTimeMillis
+
 	exporter := export.NewExporter(inputVideoPath, outputDirectoryPath, detector.options, detector.printer)
-	if err := exporter.Export(frames, descriptiveStatistics, detections); err != nil {
+
+	if err := exporter.Export(analyzerResult.Frames, descriptiveStatistics, performanceMeasurements, detectorResult.Detections); err != nil {
 		return fmt.Errorf("detector: export stage failed: %w", err)
 	}
 
-	detector.printer.Info("Lightning hunting took: %s", time.Since(runTime))
+	detector.printer.Info("Lightning hunting took: %s", time.Since(processingTime))
 	return nil
 }
 
 // Helper function used to filter out indecies representing frames wihich meet the requirement thresholds.
-func (detector *detector) PerformVideoDetection(framesCollection frame.FrameCollection, ds statistics.DescriptiveStatistics) ([]int, error) {
-	videoDetectionTime := time.Now()
+func (detector *detector) PerformVideoDetection(framesCollection frame.FrameCollection, ds statistics.DescriptiveStatistics) (DetectorResult, error) {
+	processingTime := time.Now()
 	detector.printer.Debug("Starting the video detection stage.")
 
 	var (
@@ -99,53 +117,20 @@ func (detector *detector) PerformVideoDetection(framesCollection frame.FrameColl
 
 	for frameIndex, frame := range frames {
 		if err := ds.AtP(frameIndex, &statistics); err != nil {
-			return nil, fmt.Errorf("detector: failed to access frame descriptive statistics: %w", err)
+			return DetectorResult{}, fmt.Errorf("detector: failed to access frame descriptive statistics: %w", err)
 		}
 
 		if err := detectionBuffer.Push(frame, statistics); err != nil {
-			return nil, fmt.Errorf("detector: failed to push the frame the detection buffer: %w", err)
+			return DetectorResult{}, fmt.Errorf("detector: failed to push the frame the detection buffer: %w", err)
 		}
 
 		progressStep()
 	}
 
-	detector.printer.Debug("Video detection stage finished. Stage took: %s", time.Since(videoDetectionTime))
-
-	return detectionBuffer.ResolveIndexes(), nil
+	processingTimeSince := time.Since(processingTime)
+	detector.printer.Debug("Video detection stage finished. Stage took: %s", processingTimeSince)
+	return DetectorResult{
+		Detections:           detectionBuffer.ResolveIndexes(),
+		ProcessingTimeMillis: processingTimeSince.Milliseconds(),
+	}, nil
 }
-
-// NOTE: Experimental sampling of binary threshold from recording
-// func (detector *detector) SampleBinaryThreshold(inputVideoPath string) (float64, error) {
-// 	video, err := vidio.NewVideo(inputVideoPath)
-// 	if err != nil {
-// 		return 0, fmt.Errorf("detector: failed to open the video file for the binary threshold sampling stage: %w", err)
-// 	}
-
-// 	defer video.Close()
-
-// 	var (
-// 		frames      int     = video.Frames()
-// 		fps         float64 = video.FPS()
-// 		duration    float64 = float64(frames) / fps
-// 		sampleCount int     = int(math.Max(1.43*math.Log(duration/60)-0.64, 1))
-// 		framesStep  int     = frames / sampleCount
-// 	)
-
-// 	var sampleFrameIndexes []int = make([]int, 0, sampleCount)
-// 	for sampleIndex := 0; sampleIndex < sampleCount; sampleIndex += 1 {
-// 		sampleFrameIndexes = append(sampleFrameIndexes, sampleIndex*framesStep)
-// 	}
-
-// 	sampleFrames, err := video.ReadFrames(sampleFrameIndexes...)
-// 	if err != nil {
-// 		return 0, fmt.Errorf("detector: failed to read the specified frames from the video: %w", err)
-// 	}
-
-// 	var thresholdSum float64 = 0
-// 	for _, sampleFrame := range sampleFrames {
-// 		thresholdSum += utils.Otsu(sampleFrame)
-
-// 	}
-
-// 	return thresholdSum / float64(sampleCount), nil
-// }

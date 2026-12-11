@@ -18,7 +18,7 @@ const (
 
 type AutoThreshold interface {
 	// Perform the auto-threshold calculation with the given strategy and applying the results to the provided options and returning the altered copy
-	ApplyToOptions(opt options.DetectorOptions, s AutoThresholdStrategy) (options.DetectorOptions, error)
+	ApplyToOptions(opt options.DetectorOptions, s AutoThresholdStrategy) (AutoThresholdResult, error)
 }
 
 type autoThreshold struct {
@@ -27,8 +27,13 @@ type autoThreshold struct {
 	Printer    printer.Printer
 }
 
-func (at *autoThreshold) ApplyToOptions(opt options.DetectorOptions, s AutoThresholdStrategy) (options.DetectorOptions, error) {
-	autoThresholdTime := time.Now()
+type AutoThresholdResult struct {
+	Options              options.DetectorOptions
+	ProcessingTimeMillis int64
+}
+
+func (at *autoThreshold) ApplyToOptions(opt options.DetectorOptions, s AutoThresholdStrategy) (AutoThresholdResult, error) {
+	processingTime := time.Now()
 	at.Printer.Debug("Starting the auto thresholds calculation stage.")
 
 	var (
@@ -39,10 +44,10 @@ func (at *autoThreshold) ApplyToOptions(opt options.DetectorOptions, s AutoThres
 	switch s {
 	case AboveMeanOfDeviations:
 		if thresholds, err = at.CalculateAboveMeanOfDeviations(); err != nil {
-			return options.DetectorOptions{}, fmt.Errorf("detector: failed to calculate the thresholds using about mean of deviations: %w", err)
+			return AutoThresholdResult{}, fmt.Errorf("detector: failed to calculate the thresholds using about mean of deviations: %w", err)
 		}
 	default:
-		return options.DetectorOptions{}, fmt.Errorf("detector: invalid auto threshold strategy specified")
+		return AutoThresholdResult{}, fmt.Errorf("detector: invalid auto threshold strategy specified")
 	}
 
 	var (
@@ -77,8 +82,12 @@ func (at *autoThreshold) ApplyToOptions(opt options.DetectorOptions, s AutoThres
 			thresholds.BinaryThresholdDifferenceThreshold)
 	}
 
-	at.Printer.Debug("Auto thresholds calculation stage finished. Stage took: %s", time.Since(autoThresholdTime))
-	return copyOptions, nil
+	processingTimeSince := time.Since(processingTime)
+	at.Printer.Debug("Auto thresholds calculation stage finished. Stage took: %s", processingTimeSince)
+	return AutoThresholdResult{
+		Options:              copyOptions,
+		ProcessingTimeMillis: processingTimeSince.Milliseconds(),
+	}, nil
 }
 
 func (at *autoThreshold) CalculateAboveMeanOfDeviations() (thresholdSet, error) {
