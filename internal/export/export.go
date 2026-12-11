@@ -18,7 +18,7 @@ import (
 )
 
 type Exporter interface {
-	Export(fc frame.FrameCollection, ds statistics.DescriptiveStatistics, detections []int) error
+	Export(fc frame.FrameCollection, ds statistics.DescriptiveStatistics, pm PerformanceMeasurements, detections []int) error
 }
 
 type exporter struct {
@@ -29,15 +29,23 @@ type exporter struct {
 }
 
 type exporterArguments struct {
-	FrameCollection    frame.FrameCollection
-	ExpectedDetections []int
-	ActualDetections   []int
-	Statistics         statistics.DescriptiveStatistics
-	HasConfusionMatrix bool
-	ConfusionMatrix    statistics.ConfusionMatrix
+	FrameCollection         frame.FrameCollection
+	ExpectedDetections      []int
+	ActualDetections        []int
+	Statistics              statistics.DescriptiveStatistics
+	HasConfusionMatrix      bool
+	ConfusionMatrix         statistics.ConfusionMatrix
+	PerformanceMeasurements PerformanceMeasurements
 }
 
-func (exporter *exporter) buildExporterArguments(fc frame.FrameCollection, ds statistics.DescriptiveStatistics, detections []int) (*exporterArguments, error) {
+type PerformanceMeasurements struct {
+	AnalyzerStageMillis      int64
+	AnalyzerPrecomputed      bool
+	AutoThresholdStageMillis int64
+	DetectorStageMillis      int64
+}
+
+func (exporter *exporter) buildExporterArguments(fc frame.FrameCollection, ds statistics.DescriptiveStatistics, pm PerformanceMeasurements, detections []int) (*exporterArguments, error) {
 	var (
 		hasConfusionMatrix bool = len(exporter.Options.ConfusionMatrixActualDetectionsExpression) > 0
 		confusionMatrix    statistics.ConfusionMatrix
@@ -55,19 +63,20 @@ func (exporter *exporter) buildExporterArguments(fc frame.FrameCollection, ds st
 	}
 
 	return &exporterArguments{
-		FrameCollection:    fc,
-		ExpectedDetections: expectedDetections,
-		ActualDetections:   detections,
-		Statistics:         ds,
-		HasConfusionMatrix: hasConfusionMatrix,
-		ConfusionMatrix:    confusionMatrix,
+		FrameCollection:         fc,
+		ExpectedDetections:      expectedDetections,
+		ActualDetections:        detections,
+		Statistics:              ds,
+		HasConfusionMatrix:      hasConfusionMatrix,
+		ConfusionMatrix:         confusionMatrix,
+		PerformanceMeasurements: pm,
 	}, nil
 }
 
-func (exporter *exporter) Export(fc frame.FrameCollection, ds statistics.DescriptiveStatistics, detections []int) error {
+func (exporter *exporter) Export(fc frame.FrameCollection, ds statistics.DescriptiveStatistics, pm PerformanceMeasurements, detections []int) error {
 	exportTime := time.Now()
 
-	args, err := exporter.buildExporterArguments(fc, ds, detections)
+	args, err := exporter.buildExporterArguments(fc, ds, pm, detections)
 	if err != nil {
 		return fmt.Errorf("export: failed to build the export arguments: %w", err)
 	}
@@ -90,40 +99,7 @@ func (exporter *exporter) Export(fc frame.FrameCollection, ds statistics.Descrip
 		}
 	}
 
-	if exporter.Options.ExportCsvReport {
-		csvProgressFinalize := exporter.Printer.Progress("Exporting reports in CSV format")
-		defer csvProgressFinalize()
-
-		if path, err := exportCsvFrames(exporter.OutputDirPath, args.FrameCollection); err != nil {
-			return fmt.Errorf("export: failed to export csv frames report: %w", err)
-		} else {
-			exporter.Printer.Info("Frames report in CSV format exported to: %s", path)
-		}
-
-		if path, err := exportCsvDescriptiveStatistics(exporter.OutputDirPath, args.Statistics); err != nil {
-			return fmt.Errorf("export: failed to export csv descriptive statistics report: %w", err)
-		} else {
-			exporter.Printer.Info("Descriptive statistics in CSV format exported to %s", path)
-		}
-
-		if args.HasConfusionMatrix {
-			if path, err := exportCsvConfusionMatrix(exporter.OutputDirPath, args.ConfusionMatrix); err != nil {
-				return fmt.Errorf("export: failed to export csv confusion matrix report: %w", err)
-			} else {
-				exporter.Printer.Info("Confusion matrix in CSV format exported to %s", path)
-			}
-		}
-
-		if path, err := exportCsvDetectionThresholds(exporter.OutputDirPath, exporter.Options); err != nil {
-			return fmt.Errorf("export: failed to export csv detection thresholds report: %w", err)
-		} else {
-			exporter.Printer.Info("Detections thresholds in CSV format exported to %s", path)
-		}
-
-		csvProgressFinalize()
-	}
-
-	if exporter.Options.ExportJsonReport || exporter.Options.ExportReport {
+	if exporter.Options.ExportReport {
 		jsonProgressFinalize := exporter.Printer.Progress("Exporting report in JSON format")
 		defer jsonProgressFinalize()
 

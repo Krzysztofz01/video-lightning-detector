@@ -11,22 +11,16 @@ type DetectorOptions struct {
 	ColorDifferenceDetectionThreshold           float64
 	BinaryThresholdDifferenceDetectionThreshold float64
 	MovingMeanResolution                        int32
-	// Deprecated: The CSV export functionality will be removed in the future.
-	ExportCsvReport bool
-	// Deprecated: The JSON export specific flag will be removed and the ExportReport should be used instead.
-	ExportJsonReport bool
-	// Deprecated: The confusion matrix is exported by default and is depended on the presence of ConfusionMatrixActualDetectionsExpression
-	ExportConfusionMatrix                     bool
-	ExportReport                              bool
-	ConfusionMatrixActualDetectionsExpression string
-	SkipFramesExport                          bool
-	Denoise                                   DenoiseAlgorithm
-	FrameScalingFactor                        float64
-	ImportPreanalyzed                         bool
-	StrictExplicitThreshold                   bool
-	DetectionBoundsExpression                 string
-	ScaleAlgorithm                            ScaleAlgorithm
-	ExportFramesPrefix                        string
+	ExportReport                                bool
+	ConfusionMatrixActualDetectionsExpression   string
+	SkipFramesExport                            bool
+	Denoise                                     DenoiseAlgorithm
+	FrameScalingFactor                          float64
+	ImportPreanalyzed                           bool
+	StrictExplicitThreshold                     bool
+	DetectionBoundsExpression                   string
+	ScaleAlgorithm                              ScaleAlgorithm
+	ExportFramesPrefix                          string
 }
 
 // Return a boolean value representing if the detector options are valid. If any validation errors occured
@@ -46,10 +40,6 @@ func (options *DetectorOptions) AreValid() (bool, string) {
 
 	if options.FrameScalingFactor < 0.0 || options.FrameScalingFactor > 1.0 {
 		return false, "the scaling factor must be between zero and one"
-	}
-
-	if options.ExportConfusionMatrix && len(options.ConfusionMatrixActualDetectionsExpression) == 0 {
-		return false, "the confusion matrix actual detections expressions must be specified to export the confusion matrix"
 	}
 
 	if len(options.ConfusionMatrixActualDetectionsExpression) != 0 && !utils.IsRangeExpressionValid(options.ConfusionMatrixActualDetectionsExpression) {
@@ -83,9 +73,6 @@ func (options *DetectorOptions) Clone() DetectorOptions {
 		ColorDifferenceDetectionThreshold:           options.ColorDifferenceDetectionThreshold,
 		BinaryThresholdDifferenceDetectionThreshold: options.BinaryThresholdDifferenceDetectionThreshold,
 		MovingMeanResolution:                        options.MovingMeanResolution,
-		ExportCsvReport:                             options.ExportCsvReport,
-		ExportJsonReport:                            options.ExportJsonReport,
-		ExportConfusionMatrix:                       options.ExportConfusionMatrix,
 		ExportReport:                                options.ExportReport,
 		ConfusionMatrixActualDetectionsExpression:   options.ConfusionMatrixActualDetectionsExpression,
 		SkipFramesExport:                            options.SkipFramesExport,
@@ -107,9 +94,6 @@ func GetDefaultDetectorOptions() DetectorOptions {
 		ColorDifferenceDetectionThreshold:           0.0,
 		BinaryThresholdDifferenceDetectionThreshold: 0.0,
 		MovingMeanResolution:                        50,
-		ExportCsvReport:                             false,
-		ExportJsonReport:                            false,
-		ExportConfusionMatrix:                       false,
 		ExportReport:                                false,
 		ConfusionMatrixActualDetectionsExpression:   "",
 		SkipFramesExport:                            false,

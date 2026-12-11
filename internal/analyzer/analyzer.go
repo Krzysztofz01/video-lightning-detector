@@ -25,7 +25,7 @@ type Analyzer interface {
 	// Perform the analysis of the video frames. Depending on the options, this function will perform
 	// the analysis or import the result of the previous analysis with a fallback to a standard analysis.
 	// Depending on the options the frames analysis will be exported for future usage.
-	GetFrames(ctx context.Context) (frame.FrameCollection, error)
+	GetFrames(ctx context.Context) (AnalyzerResult, error)
 }
 
 type analyzer struct {
@@ -36,71 +36,75 @@ type analyzer struct {
 	Printer               printer.Printer
 }
 
-func (analyzer *analyzer) GetFrames(ctx context.Context) (frame.FrameCollection, error) {
+type AnalyzerResult struct {
+	Frames                          frame.FrameCollection
+	Precomputed                     bool
+	ProcessingTimeMillis            int64
+	PreanalyzedProcessingTimeMillis int64
+}
+
+func (analyzer *analyzer) GetFrames(ctx context.Context) (AnalyzerResult, error) {
 	var (
-		frames      frame.FrameCollection
+		result      AnalyzerResult
 		preanalyzed bool
 		err         error
 	)
 
 	if analyzer.Options.ImportPreanalyzed {
-		preanalizedImportTime := time.Now()
-
-		frames, preanalyzed, err = analyzer.ImportPreanalyzedFrames()
+		result, preanalyzed, err = analyzer.ImportPreanalyzedFrames()
 		if err != nil {
-			return nil, fmt.Errorf("analyzer: failed to import the preanalyzed frames: %w", err)
+			return AnalyzerResult{}, fmt.Errorf("analyzer: failed to import the preanalyzed frames: %w", err)
 		}
 
 		if preanalyzed {
-			analyzer.Printer.Info("Importing the pre-analyzed frames data. Stage took: %s", time.Since(preanalizedImportTime))
-			return frames, nil
+			return result, nil
 		}
 
-		analyzer.Printer.Warning("No exported pre-analzyed frames JSON file found. Fallback to frames analysis.")
+		analyzer.Printer.Warning("No exported preanalyzed frames JSON file found. Fallback to frames analysis.")
 	}
 
-	if frames, err = analyzer.PerformFramesAnalysis(ctx); err != nil {
-		return nil, fmt.Errorf("analyzer: failed to perform the frames analysis: %w", err)
+	if result, err = analyzer.PerformFramesAnalysis(ctx); err != nil {
+		return AnalyzerResult{}, fmt.Errorf("analyzer: failed to perform the frames analysis: %w", err)
 	}
 
 	if analyzer.Options.ImportPreanalyzed {
-		if err := analyzer.ExportPreanalyzedFrames(frames); err != nil {
-			return nil, fmt.Errorf("analyzer: preanalyzed frames export stage failed: %w", err)
+		if err := analyzer.ExportPreanalyzedFrames(result.Frames); err != nil {
+			return AnalyzerResult{}, fmt.Errorf("analyzer: preanalyzed frames export stage failed: %w", err)
 		}
 	}
 
-	return frames, nil
+	return result, nil
 }
 
 // Helper function used to iterate over the video frames in order to generate a collection of frames instances containing
 // processed values about given frames and neighbouring frames relations.
-func (analyzer *analyzer) PerformFramesAnalysis(ctx context.Context) (frame.FrameCollection, error) {
-	videoAnalysisTime := time.Now()
+func (analyzer *analyzer) PerformFramesAnalysis(ctx context.Context) (AnalyzerResult, error) {
+	processingTime := time.Now()
 	analyzer.Printer.Debug("Starting the video analysis stage.")
 
 	video, err := video.NewVideo(analyzer.InputVideoPath)
 	if err != nil {
-		return nil, fmt.Errorf("analyzer: failed to open the video file for the analysis stage: %w", err)
+		return AnalyzerResult{}, fmt.Errorf("analyzer: failed to open the video file for the analysis stage: %w", err)
 	}
 
 	defer video.Close()
 
-	if err := video.SetScale(analyzer.Options.FrameScalingFactor); err != nil {
-		return nil, fmt.Errorf("analyzer: failed to set the video scaling to the given frame scaling factor: %w", err)
+	if err = video.SetScale(analyzer.Options.FrameScalingFactor); err != nil {
+		return AnalyzerResult{}, fmt.Errorf("analyzer: failed to set the video scaling to the given frame scaling factor: %w", err)
 	}
 
-	if err := video.SetScaleAlgorithm(analyzer.Options.ScaleAlgorithm); err != nil {
-		return nil, fmt.Errorf("analyzer: failed to set the video scaling algorithm for the video: %w", err)
+	if err = video.SetScaleAlgorithm(analyzer.Options.ScaleAlgorithm); err != nil {
+		return AnalyzerResult{}, fmt.Errorf("analyzer: failed to set the video scaling algorithm for the video: %w", err)
 	}
 
 	if len(analyzer.Options.DetectionBoundsExpression) != 0 {
 		x, y, w, h, err := utils.ParseBoundsExpression(analyzer.Options.DetectionBoundsExpression)
 		if err != nil {
-			return nil, fmt.Errorf("analyzer: failed to parse the detection bounds expression: %w", err)
+			return AnalyzerResult{}, fmt.Errorf("analyzer: failed to parse the detection bounds expression: %w", err)
 		}
 
-		if err := video.SetBbox(x, y, w, h); err != nil {
-			return nil, fmt.Errorf("analyzer: failed to apply the detection bounds to the video: %w", err)
+		if err = video.SetBbox(x, y, w, h); err != nil {
+			return AnalyzerResult{}, fmt.Errorf("analyzer: failed to apply the detection bounds to the video: %w", err)
 		}
 	}
 
@@ -112,8 +116,8 @@ func (analyzer *analyzer) PerformFramesAnalysis(ctx context.Context) (frame.Fram
 		framePreviousB = image.NewRGBA(image.Rect(0, 0, targetWidth, targetHeight))
 	)
 
-	if err := video.SetFrameBuffer(frameCurrent.Pix); err != nil {
-		return nil, fmt.Errorf("analyzer: failed to apply the given buffer as the video frame buffer: %w", err)
+	if err = video.SetFrameBuffer(frameCurrent.Pix); err != nil {
+		return AnalyzerResult{}, fmt.Errorf("analyzer: failed to apply the given buffer as the video frame buffer: %w", err)
 	}
 
 	// NOTE: Due to the fact that the internal video implementation works in such a way, that the frame count is an approximation instead of an
@@ -150,12 +154,12 @@ videoRead:
 		if err := video.Read(); err == io.EOF {
 			break
 		} else if err != nil {
-			return nil, fmt.Errorf("analyzer: failed to read the video frame: %w", err)
+			return AnalyzerResult{}, fmt.Errorf("analyzer: failed to read the video frame: %w", err)
 		}
 
 		if analyzer.Options.Denoise != options.NoDenoise {
 			if err := denoise.Denoise(frameCurrent, frameCurrent, analyzer.Options.Denoise); err != nil {
-				return nil, fmt.Errorf("analyzer: failed to apply denoise to the current frame image on the analyze stage: %w", err)
+				return AnalyzerResult{}, fmt.Errorf("analyzer: failed to apply denoise to the current frame image on the analyze stage: %w", err)
 			}
 		}
 
@@ -200,27 +204,36 @@ videoRead:
 		wg.Wait()
 
 		if readErr != nil {
-			return nil, readErr
+			return AnalyzerResult{}, readErr
 		}
 
 		framePreviousA.Pix, framePreviousB.Pix = framePreviousB.Pix, framePreviousA.Pix
 	}
 
 	progressFinalize()
-	analyzer.Printer.Debug("Video analysis stage finished. Stage took: %s", time.Since(videoAnalysisTime))
-	return frames, nil
+
+	processingTimeSince := time.Since(processingTime)
+	analyzer.Printer.Debug("Video analysis stage finished. Stage took: %s", processingTimeSince)
+	return AnalyzerResult{
+		Frames:                          frames,
+		Precomputed:                     false,
+		ProcessingTimeMillis:            processingTimeSince.Milliseconds(),
+		PreanalyzedProcessingTimeMillis: 0,
+	}, nil
 }
 
 // Helper function used to import the pre-analyzed frames collection from the JSON export file.
-func (analyzer *analyzer) ImportPreanalyzedFrames() (frame.FrameCollection, bool, error) {
+func (analyzer *analyzer) ImportPreanalyzedFrames() (AnalyzerResult, bool, error) {
+	processingTime := time.Now()
+
 	frameCollectionCachePath := path.Join(analyzer.OutputDirPath, frameCollectionCacheFilename)
 	if !utils.FileExists(frameCollectionCachePath) {
-		return nil, false, nil
+		return AnalyzerResult{}, false, nil
 	}
 
 	frameCollectionCacheFile, err := os.Open(frameCollectionCachePath)
 	if err != nil {
-		return nil, true, fmt.Errorf("analyzer: failed to open the frame collection cache with preanalyzed frames: %w", err)
+		return AnalyzerResult{}, true, fmt.Errorf("analyzer: failed to open the frame collection cache with preanalyzed frames: %w", err)
 	}
 
 	defer func() {
@@ -231,23 +244,30 @@ func (analyzer *analyzer) ImportPreanalyzedFrames() (frame.FrameCollection, bool
 
 	optionsChecksum, err := options.CalculateChecksum(analyzer.Options, analyzer.InputVideoFingerprint)
 	if err != nil {
-		return nil, true, fmt.Errorf("analyzer: failed to access the detector options checksum: %w", err)
+		return AnalyzerResult{}, true, fmt.Errorf("analyzer: failed to access the detector options checksum: %w", err)
 	}
 
 	if equal, err := frame.ChecksumEqualPeek(frameCollectionCacheFile, optionsChecksum); err != nil {
-		return nil, false, fmt.Errorf("analyzer: failed to peek and compare preanalzyed frames checksum: %w", err)
+		return AnalyzerResult{}, false, fmt.Errorf("analyzer: failed to peek and compare preanalzyed frames checksum: %w", err)
 	} else if !equal {
-		return nil, false, nil
+		return AnalyzerResult{}, false, nil
 	}
 
 	if _, err := frameCollectionCacheFile.Seek(0, io.SeekStart); err != nil {
-		return nil, false, fmt.Errorf("analyzer: failed to reset the frame collection cache file reading offset: %w", err)
+		return AnalyzerResult{}, false, fmt.Errorf("analyzer: failed to reset the frame collection cache file reading offset: %w", err)
 	}
 
 	if frames, _, err := frame.ImportCachedFrameCollection(frameCollectionCacheFile); err != nil {
-		return nil, true, fmt.Errorf("analyzer: failed to import the json frames report with preanalyzed frames: %w", err)
+		return AnalyzerResult{}, true, fmt.Errorf("analyzer: failed to import the json frames report with preanalyzed frames: %w", err)
 	} else {
-		return frames, true, nil
+		processingTimeSince := time.Since(processingTime)
+		analyzer.Printer.Debug("Importing the pre-analyzed frames data. Stage took: %s", processingTimeSince)
+		return AnalyzerResult{
+			Frames:                          frames,
+			Precomputed:                     true,
+			ProcessingTimeMillis:            0,
+			PreanalyzedProcessingTimeMillis: processingTimeSince.Milliseconds(),
+		}, true, nil
 	}
 }
 
