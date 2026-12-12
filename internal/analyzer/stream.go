@@ -195,6 +195,7 @@ func (analyzer *streamAnalyzer) Next() error {
 	analyzer.FrameNumber += 1
 
 	analyzer.FrameBuffer.Push(tf)
+	// TODO: Make the stream analyzer double-buffered to support concurrent frame processing and copy like the video analyzer
 	copy(analyzer.FrameImageBuffer.PushP().Pix, analyzer.FrameImageCurrent.Pix)
 
 	return nil

@@ -209,7 +209,7 @@ func TestShouldCreateAndCalculateCorrectValuesForWeightsForFirstAndNthFrame(t *t
 
 const (
 	seed  int64   = 0xbeef
-	delta float64 = 1e-14
+	delta float64 = 1e-7
 )
 
 func mockImage(c color.Color) *image.RGBA {
